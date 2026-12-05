@@ -92,12 +92,3 @@ Compute the opaque URL key as SHA-256 hex of
 derived from the same inputs. The TD and its forms for new entries omit
 DID, SIID, and PIID. Existing `plugs` retain their original URLs and IDs.
 Leave existing paired entries in that section to retain their identities.
-
-## Adapter and HomeKit scope
-
-The exporter lives in `wot`. The standalone HomeKit bridge and its
-migration checklist are on the independent Zigbee candidate
-[`feat/wot-bridge-source-readiness`](https://github.com/lsongdev/zigbee-go/tree/feat/wot-bridge-source-readiness)
-at `703ef931c67d6c90820d79ef6edca0380487449d`. The separate HAP notification
-candidate is [`feat/hap-notification-race`](https://github.com/lsongdev/zigbee-go/tree/feat/hap-notification-race).
-This exporter change does not deploy the standalone bridge.
