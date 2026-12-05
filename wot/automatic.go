@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/lsongdev/mihome-go/api"
@@ -20,10 +19,10 @@ import (
 )
 
 // autoDevice is an explicitly authorized device, not a manually authored TD.
-// The per-device lock serializes refresh, withdrawal and notification routing.
+// Exporter.mu serializes refresh, withdrawal and notification routing.
 type autoDevice struct {
-	mu               sync.Mutex
 	did, id, address string
+	found            api.Device
 	hash             [32]byte
 	exposer          *wot.Exposer
 	properties       []nativeProperty
@@ -193,29 +192,29 @@ func nativeFormat(format string) (string, float64, float64, bool) {
 	}
 }
 
+var errUnsupported = errors.New("no supported MIoT affordances")
+
 func (s *Exporter) ensureAuto(r *http.Request, d *autoDevice) error {
 	// Recheck ownership and the specification for every new request using
 	// the native API cache. A failed eligibility check withdraws the Thing.
-	found, shared, err := s.source.LookupDevice(r, d.did)
-	if err != nil || shared || !strings.HasPrefix(found.Spec, "urn:miot-spec-v2:device:") {
-		s.withdrawAuto(d)
-		return errors.New("MIoT device not eligible")
-	}
+	found := d.found
 	raw, err := s.source.ReadDeviceSpecification(r.Context(), found.Spec)
 	if err != nil {
 		s.withdrawAuto(d)
 		return err
 	}
 	hash := sha256.Sum256(append(append([]byte(nil), raw...), []byte("\x00"+found.Name+"\x00"+found.Model)...))
-	d.mu.Lock()
-	defer d.mu.Unlock()
 	if d.exposer != nil && hash == d.hash {
 		return nil
 	}
 	props, events, err := deriveSpec(raw, found.Spec)
-	if err != nil || len(props)+len(events) == 0 {
+	if err != nil {
 		s.dropAutoLocked(d)
-		return errors.New("no supported MIoT affordances")
+		return err
+	}
+	if len(props)+len(events) == 0 {
+		s.dropAutoLocked(d)
+		return errUnsupported
 	}
 	title := found.Name
 	if title == "" {
@@ -291,7 +290,6 @@ func (s *Exporter) publishAuto(event api.Event) {
 		if d.did != event.DeviceID {
 			continue
 		}
-		d.mu.Lock()
 		if d.exposer != nil {
 			switch event.Type {
 			case api.EventPropertyChanged:
@@ -310,7 +308,6 @@ func (s *Exporter) publishAuto(event api.Event) {
 				}
 			}
 		}
-		d.mu.Unlock()
 	}
 }
 

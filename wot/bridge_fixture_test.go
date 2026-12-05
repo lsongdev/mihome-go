@@ -18,10 +18,10 @@ import (
 
 const bridgeLightURN = "urn:miot-spec-v2:device:light:0000A001:fixture-light:1"
 
-var bridgeLightProperties = map[string]Property{
-	"on": {SIID: 2, PIID: 1}, "brightness": {SIID: 2, PIID: 2},
-	"temperature": {SIID: 3, PIID: 1}, "humidity": {SIID: 3, PIID: 2},
-	"contact": {SIID: 4, PIID: 1},
+var bridgeLightProperties = map[string]mihome.Iid{
+	"on": {Siid: 2, Piid: 1}, "brightness": {Siid: 2, Piid: 2},
+	"temperature": {Siid: 3, Piid: 1}, "humidity": {Siid: 3, Piid: 2},
+	"contact": {Siid: 4, Piid: 1},
 }
 
 type bridgeMiot struct {
@@ -61,7 +61,7 @@ func (f *bridgeMiot) MiotGetProps(did string, iids []mihome.Iid) ([]any, error) 
 }
 
 func (f *bridgeMiot) MiotSetProp(did string, iid mihome.Iid, value any) (any, error) {
-	if did != "plug" || (iid != bridgeLightProperties["on"].iid() && iid != bridgeLightProperties["brightness"].iid()) {
+	if did != "plug" || (iid != bridgeLightProperties["on"] && iid != bridgeLightProperties["brightness"]) {
 		return nil, fmt.Errorf("unexpected MIoT write to %s %v", did, iid)
 	}
 	f.writes <- fmt.Sprint(value)
@@ -73,7 +73,7 @@ func bridgeRow(did string, iid mihome.Iid) mihome.H {
 }
 
 func (f *bridgeMiot) report(stream *fakeStream, name string, value any) {
-	iid := bridgeLightProperties[name].iid()
+	iid := bridgeLightProperties[name]
 	f.mu.Lock()
 	f.values[iid] = value
 	f.mu.Unlock()
@@ -92,13 +92,13 @@ func TestBridgeExporterFixture(t *testing.T) {
 	defer cancel()
 
 	fixture := &bridgeMiot{eventsFake: eventsFake{ready: true}, writes: make(chan string, 8), values: map[mihome.Iid]any{
-		bridgeLightProperties["on"].iid(): false, bridgeLightProperties["brightness"].iid(): float64(20),
-		bridgeLightProperties["humidity"].iid(): float64(45), bridgeLightProperties["contact"].iid(): float64(0),
+		bridgeLightProperties["on"]: false, bridgeLightProperties["brightness"]: float64(20),
+		bridgeLightProperties["humidity"]: float64(45), bridgeLightProperties["contact"]: float64(0),
 	}}
 	stream := newFakeStream()
 	s := startAPIFixture(t, fixture, stream)
 	exporter, err := New(Config{TLSConfig: TLSConfig{Origin: origin}, GatewayID: "bridge-fixture",
-		Devices: []Device{{DID: "plug", Type: "light", Properties: bridgeLightProperties}}}, token, s, fixture)
+		Devices: []Device{{DID: "plug"}}}, token, s, fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,8 +106,8 @@ func TestBridgeExporterFixture(t *testing.T) {
 	server.StartTLS()
 	go exporter.Run(ctx)
 	s.awaitSubscription(t, ctx)
-	for key := range exporter.keys {
-		serveBridgeFixture(t, server, "/things/"+key, fixture.writes, func(line string) {
+	{
+		serveBridgeFixture(t, server, "/things/"+exporter.key("plug"), fixture.writes, func(line string) {
 			switch line {
 			case "true", "false":
 				fixture.report(stream, "on", line == "true")

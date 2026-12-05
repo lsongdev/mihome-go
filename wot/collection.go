@@ -2,11 +2,11 @@ package wot
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
 
-	wot "github.com/lsongdev/wot-go"
 	"github.com/lsongdev/wot-go/td"
 )
 
@@ -14,62 +14,27 @@ import (
 // Skipped entries are reported separately so consumers cannot mistake a partial
 // collection for proof that previously registered devices were removed.
 func (s *Exporter) listThings(w http.ResponseWriter, r *http.Request) {
-	descriptions := make([]*td.Description, 0, len(s.keys)+len(s.auto))
-	skipped := 0
-	add := func(e *wot.Exposer, address string) {
-		d, err := e.Description()
-		if err != nil {
-			skipped++
-			return
-		}
-		if err := d.Set("links", []map[string]string{{"rel": "self", "href": address}}); err != nil {
-			skipped++
-			return
-		}
-		descriptions = append(descriptions, d)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.refreshInventoryLocked(r); err != nil {
+		http.Error(w, "WoT inventory unavailable", http.StatusServiceUnavailable)
+		return
 	}
+	descriptions := make([]*td.Description, 0, len(s.auto))
+	skipped := 0
 	for _, device := range s.auto {
 		if err := s.ensureAuto(r, device); err != nil {
-			skipped++
-			continue
-		}
-		device.mu.Lock()
-		if device.exposer != nil {
-			add(device.exposer, device.address)
-		} else {
-			skipped++
-		}
-		device.mu.Unlock()
-	}
-	for key, did := range s.keys {
-		p := s.devices[did]
-		if _, err := s.supportedWoT(r, p.Device); err != nil {
-			skipped++
-			continue
-		}
-		// Read the actual description to find its public URL from the form.
-		d, err := p.exposer.Description()
-		if err != nil {
-			skipped++
-			continue
-		}
-		var properties map[string]td.Object
-		if err := d.Get("properties", &properties); err != nil {
-			skipped++
-			continue
-		}
-		for _, property := range properties {
-			forms, err := property.Forms()
-			if err == nil && len(forms) > 0 {
-				u, err := forms[0].ResolveHref("")
-				if err == nil {
-					u.Path = thingsPath + "/" + key
-					u.RawPath, u.RawQuery, u.Fragment = "", "", ""
-					add(p.exposer, u.String())
-					break
-				}
+			if !errors.Is(err, errUnsupported) {
+				skipped++
 			}
+			continue
 		}
+		d, err := device.exposer.Description()
+		if err != nil || d.Set("links", []map[string]string{{"rel": "self", "href": device.address}}) != nil {
+			skipped++
+			continue
+		}
+		descriptions = append(descriptions, d)
 	}
 	sort.Slice(descriptions, func(i, j int) bool {
 		var a, b string

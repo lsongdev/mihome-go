@@ -65,7 +65,7 @@ func TestMIoTWoTConsumer(t *testing.T) {
 	s := startAPIFixture(t, fixture, stream)
 	server := httptest.NewUnstartedServer(nil)
 	exporter, err := New(Config{TLSConfig: TLSConfig{Origin: "https://" + server.Listener.Addr().String()}, GatewayID: "fixture",
-		Plugs: []Plug{{DID: "plug", SIID: 2, PIID: 1}, {DID: "shared", SIID: 2, PIID: 1}}}, token, s, fixture)
+		Devices: []Device{{DID: "plug"}, {DID: "shared"}}}, token, s, fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestMIoTWoTConsumer(t *testing.T) {
 	}
 	client := wot.Client{HTTPClient: server.Client(), AuthorizeDescription: auth,
 		Authorize: func(ctx context.Context, r *http.Request, _ string, _ td.Object) error { return auth(ctx, r) }}
-	address := server.URL + "/things/plug"
+	address := server.URL + "/things/" + exporter.key("plug")
 	thing, err := client.Consume(ctx, address)
 	if err != nil {
 		t.Fatal(err)
@@ -93,20 +93,20 @@ func TestMIoTWoTConsumer(t *testing.T) {
 		t.Fatal("unauthenticated TD")
 	}
 	for _, did := range []string{"unlisted", "shared"} {
-		if _, err := client.Consume(ctx, server.URL+"/things/"+did); err == nil {
+		if _, err := client.Consume(ctx, server.URL+"/things/"+exporter.key(did)); err == nil {
 			t.Fatalf("exposed %s", did)
 		}
 	}
-	if value, err := thing.ReadProperty(ctx, "on"); err != nil || value != false {
+	if value, err := thing.ReadProperty(ctx, "s2-p1"); err != nil || value != false {
 		t.Fatalf("initial on = %v, %v", value, err)
 	}
-	sub, err := thing.ObserveProperty(ctx, "on")
+	sub, err := thing.ObserveProperty(ctx, "s2-p1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer sub.Close()
 	doneWrite := make(chan error, 1)
-	go func() { doneWrite <- thing.WriteProperty(ctx, "on", true) }()
+	go func() { doneWrite <- thing.WriteProperty(ctx, "s2-p1", true) }()
 	select {
 	case value := <-fixture.requested:
 		if !value {
@@ -128,7 +128,7 @@ func TestMIoTWoTConsumer(t *testing.T) {
 	if value, err := sub.Next(); err != nil || value != true {
 		t.Fatalf("confirmed observation = %v, %v", value, err)
 	}
-	if value, err := thing.ReadProperty(ctx, "on"); err != nil || value != true {
+	if value, err := thing.ReadProperty(ctx, "s2-p1"); err != nil || value != true {
 		t.Fatalf("verified on = %v, %v", value, err)
 	}
 	stream.events <- mihome.Event{Type: mihome.EventProperty, DeviceID: "plug", Siid: 2, Piid: 9, Value: true}

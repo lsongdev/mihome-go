@@ -1,22 +1,17 @@
-// Package wotexport supplies the gateway's opt-in TLS transport for WoT.
+// Package wot supplies the gateway's opt-in TLS transport for WoT.
 package wot
 
 import (
 	"context"
 	"crypto/subtle"
 	"crypto/tls"
-	"encoding/json"
 	"errors"
-	"math"
 	"net"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
-
-	wot "github.com/lsongdev/wot-go"
-	"github.com/lsongdev/wot-go/td"
 )
 
 const thingsPath = "/things"
@@ -75,85 +70,4 @@ func authorizeBearer(token string, r *http.Request) error {
 		return errors.New("TLS and the gateway API token are required")
 	}
 	return nil
-}
-
-// capabilitySpec describes a controller-facing property. Only exporters choose
-// which native property and units satisfy this contract.
-type capabilitySpec struct {
-	Unit             string
-	Minimum, Maximum float64
-	Writable         bool
-}
-
-func profileFor(name string) (capabilitySpec, bool) {
-	switch name {
-	case "on":
-		return capabilitySpec{Writable: true}, true
-	case "brightness":
-		return capabilitySpec{Unit: "percent", Maximum: 100, Writable: true}, true
-	case "contact":
-		return capabilitySpec{}, true
-	case "temperature":
-		return capabilitySpec{Unit: "degree Celsius", Minimum: -273.15, Maximum: 1000}, true
-	case "humidity":
-		return capabilitySpec{Unit: "percent", Maximum: 100}, true
-	}
-	return capabilitySpec{}, false
-}
-
-const typePrefix = "urn:wot-homekit:"
-
-func newThing(address, id, title, kind string) (*wot.Exposer, error) {
-	desc := td.New(title)
-	_ = desc.Set("id", id)
-	_ = desc.Set("@type", typePrefix+kind)
-	_ = desc.Set("security", []string{"token"})
-	_ = desc.Set("securityDefinitions", map[string]any{"token": map[string]string{"scheme": "bearer", "in": "header"}})
-	return wot.NewExposer(address, desc)
-}
-
-func addCapability(e *wot.Exposer, name string, read wot.ReadHandler, write wot.WriteHandler) error {
-	profile, ok := profileFor(name)
-	if !ok || (write != nil) != profile.Writable {
-		return errors.New("invalid WoT capability")
-	}
-	schema := make(td.Object)
-	if profile.Unit == "" {
-		_ = schema.Set("type", "boolean")
-	} else {
-		_ = schema.Set("type", "number")
-		_ = schema.Set("unit", profile.Unit)
-		_ = schema.Set("minimum", profile.Minimum)
-		_ = schema.Set("maximum", profile.Maximum)
-	}
-	if err := e.AddProperty(name, schema, read, write); err != nil {
-		return err
-	}
-	return e.EnableObservation(name)
-}
-
-// Value validates and normalizes an observed or requested controller value.
-func capabilityValue(name string, value any) (any, bool) {
-	p, ok := profileFor(name)
-	if !ok {
-		return nil, false
-	}
-	if p.Unit == "" {
-		v, ok := value.(bool)
-		return v, ok
-	}
-	var number float64
-	switch v := value.(type) {
-	case float64:
-		number = v
-	case json.Number:
-		var err error
-		number, err = v.Float64()
-		if err != nil {
-			return nil, false
-		}
-	default:
-		return nil, false
-	}
-	return number, !math.IsNaN(number) && number >= p.Minimum && number <= p.Maximum
 }
