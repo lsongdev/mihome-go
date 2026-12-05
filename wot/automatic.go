@@ -206,7 +206,7 @@ func (s *Exporter) ensureAuto(r *http.Request, d *autoDevice) error {
 		s.withdrawAuto(d)
 		return err
 	}
-	hash := sha256.Sum256(raw)
+	hash := sha256.Sum256(append(append([]byte(nil), raw...), []byte("\x00"+found.Name+"\x00"+found.Model)...))
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.exposer != nil && hash == d.hash {
@@ -371,6 +371,9 @@ func (s *Exporter) writeNative(ctx context.Context, did string, p nativeProperty
 }
 
 func sameNumber(a, b []byte) bool {
+	if len(a) == 0 || len(b) == 0 || a[0] == '"' || b[0] == '"' || string(a) == "null" || string(b) == "null" {
+		return false
+	}
 	var x, y json.Number
 	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
 		return false

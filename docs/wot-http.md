@@ -116,3 +116,8 @@ formats, notify-only properties and nonrepresentable write step constraints
 are skipped or read-only. Actions and directory registration remain pending.
 Existing explicit profiles remain opt-in for already paired devices; do not
 mix them with automatic entries for the same DID.
+
+Authenticated `GET /things` returns a TD array with a `rel: self` link for
+each eligible Thing. The `X-WoT-Skipped` response header counts configured
+entries that could not be described; do not treat an incomplete list as
+proof of removal. This is a read-only gateway collection, not a writable TDD.

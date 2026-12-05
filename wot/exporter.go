@@ -184,6 +184,10 @@ func (wot *Exporter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	if r.URL.Path == thingsPath && r.Method == http.MethodGet {
+		wot.listThings(w, r)
+		return
+	}
 	rest, ok := strings.CutPrefix(r.URL.Path, thingsPath+"/")
 	key, _, _ := strings.Cut(rest, "/")
 	if ok && r.URL.RawPath == "" {
