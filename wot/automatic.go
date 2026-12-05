@@ -280,8 +280,6 @@ func (s *Exporter) dropAutoLocked(d *autoDevice) {
 }
 
 func (s *Exporter) withdrawAuto(d *autoDevice) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
 	s.dropAutoLocked(d)
 }
 
