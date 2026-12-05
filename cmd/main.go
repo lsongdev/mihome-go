@@ -23,6 +23,7 @@ import (
 	"github.com/lsongdev/mihome-go/mihome"
 	"github.com/lsongdev/mihome-go/store"
 	"github.com/lsongdev/mihome-go/web"
+	"github.com/lsongdev/mihome-go/wot"
 )
 
 // loadEnv sets the variables of a .env file, if there is one. Variables already
@@ -106,7 +107,23 @@ func run() error {
 		// Ending ctx also ends event streams, which Shutdown would wait for.
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
-	failed := make(chan error, 1)
+	failed := make(chan error, 3)
+	if config.WoT.Enabled {
+		exporter, err := wot.New(config.WoT, token, handler, client)
+		if err != nil {
+			return fmt.Errorf("configure WoT: %w", err)
+		}
+		go func() {
+			if err := exporter.Run(ctx); !errors.Is(err, context.Canceled) {
+				failed <- fmt.Errorf("WoT events: %w", err)
+			}
+		}()
+		go func() {
+			if err := config.WoT.ListenAndServe(ctx, exporter); !errors.Is(err, context.Canceled) {
+				failed <- fmt.Errorf("WoT HTTP server: %w", err)
+			}
+		}()
+	}
 	go func() {
 		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 			failed <- err
