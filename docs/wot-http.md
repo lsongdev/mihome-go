@@ -92,3 +92,27 @@ Compute the opaque URL key as SHA-256 hex of
 derived from the same inputs. The TD and its forms for new entries omit
 DID, SIID, and PIID. Existing `plugs` retain their original URLs and IDs.
 Leave existing paired entries in that section to retain their identities.
+
+## Automatic native description (recommended)
+
+For an owned device, authorize its DID only:
+
+```yaml
+wot:
+  # Retain the TLS, gateway ID and listener settings above.
+  devices:
+    - did: "12345679"
+```
+
+Omit `type` and `properties`. The adapter lazily derives the TD from the
+current MIoT specification when the device is requested, using the existing
+opaque URL key. The TD uses native MIoT URNs and stable `s<siid>-p<piid>`
+property names, native types, units, range, enum and access flags. Readable
+notifying properties expose SSE; native events use `s<siid>-e<eiid>` and
+retain raw arguments. Device eligibility is checked using the native cache;
+a changed spec replaces the Thing, canceling active streams. Readable writes
+verify readback; write-only writes report API acceptance only. Unsupported
+formats, notify-only properties and nonrepresentable write step constraints
+are skipped or read-only. Actions and directory registration remain pending.
+Existing explicit profiles remain opt-in for already paired devices; do not
+mix them with automatic entries for the same DID.

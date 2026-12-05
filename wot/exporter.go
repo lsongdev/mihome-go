@@ -72,6 +72,9 @@ func (c Config) Validate(token string) error {
 			return errors.New("WoT requires unique valid device IDs")
 		}
 		seen[d.DID] = true
+		if d.Type == "" && len(d.Properties) == 0 {
+			continue // derive the entire device from its current MIoT specification
+		}
 		switch d.Type {
 		case "light", "switch", "outlet", "sensor":
 		default:
@@ -99,6 +102,7 @@ type Exporter struct {
 	token      string
 	devices    map[string]miotDevice
 	keys       map[string]string
+	auto       map[string]*autoDevice
 }
 
 type miotDevice struct {
@@ -125,7 +129,7 @@ func New(config Config, token string, source MetadataSource, properties Property
 	if err != nil {
 		return nil, err
 	}
-	exporter := &Exporter{source: source, properties: properties, set: set, token: token, devices: make(map[string]miotDevice), keys: make(map[string]string)}
+	exporter := &Exporter{source: source, properties: properties, set: set, token: token, devices: make(map[string]miotDevice), keys: make(map[string]string), auto: make(map[string]*autoDevice)}
 	gatewayID := sha256.Sum256([]byte(config.GatewayID))
 	for i, d := range config.entries() {
 		key := d.DID
@@ -137,6 +141,10 @@ func New(config Config, token string, source MetadataSource, properties Property
 			title = "MIoT Plug " + d.DID
 		}
 		id := fmt.Sprintf("urn:mihome-go:%x:%s", gatewayID, key)
+		if d.Type == "" && len(d.Properties) == 0 {
+			exporter.auto[key] = &autoDevice{did: d.DID, id: id, address: base + "/" + key}
+			continue
+		}
 		e, err := newThing(base+"/"+key, id, title, d.Type)
 		if err != nil {
 			return nil, err
@@ -178,6 +186,16 @@ func (wot *Exporter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	rest, ok := strings.CutPrefix(r.URL.Path, thingsPath+"/")
 	key, _, _ := strings.Cut(rest, "/")
+	if ok && r.URL.RawPath == "" {
+		if device := wot.auto[key]; device != nil {
+			if err := wot.ensureAuto(r, device); err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			wot.set.ServeHTTP(w, r)
+			return
+		}
+	}
 	did := wot.keys[key]
 	p, known := wot.devices[did]
 	if !ok || !known || r.URL.RawPath != "" {
@@ -215,6 +233,9 @@ func (wot *Exporter) watch(ctx context.Context, events <-chan api.Event) error {
 			}
 			if e.Type == api.EventStreamDisconnected || (disconnected && e.Type == api.EventStreamConnected) {
 				disconnected = e.Type == api.EventStreamDisconnected
+				for _, device := range wot.auto {
+					wot.withdrawAuto(device)
+				}
 				// Reconnecting clients re-read the property after any gap.
 				for _, p := range wot.devices {
 					if err := wot.set.Replace(p.exposer, wot.authorize); err != nil {
@@ -223,6 +244,7 @@ func (wot *Exporter) watch(ctx context.Context, events <-chan api.Event) error {
 				}
 				continue
 			}
+			wot.publishAuto(e)
 			p, known := wot.devices[e.DeviceID]
 			if !known || e.Type != api.EventPropertyChanged {
 				continue
