@@ -45,32 +45,32 @@ var importMap = regexp.MustCompile(`(?s)<script type="importmap">(.*?)</script>`
 const policy = "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; " +
 	"connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
-// Handler serves the panel at /, the API at /api/ and an unauthenticated
-// /healthz. A non-empty token is required everywhere else: scripts send
-// "Authorization: Bearer <token>", browsers use HTTP basic authentication with
-// the token as the password (any user name).
-//
-// Without a token only requests addressed to a loopback host are served. The
-// API controls real devices, and this stops a web page from reaching it through
-// DNS rebinding, which origin checks cannot see.
-func Handler(api http.Handler, token string) http.Handler {
+// Handler serves the panel at /, the API at /api/, and a public /healthz.
+// A configured adapter replaces token authentication. Otherwise, a token
+// enables both page login for browsers and Basic/Bearer for API clients.
+func Handler(api http.Handler, token string, auth *Auth) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", http.StripPrefix("/api", api))
 	mux.Handle("/", static(UI))
-	protected := http.NewCrossOriginProtection().Handler(mux)
+
+	var routes http.Handler = mux
+	if token != "" || auth != nil {
+		routes = (&panelAuth{token: token, external: auth}).protect(routes)
+	} else {
+		mux.HandleFunc("GET "+sessionPath, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+	protected := http.NewCrossOriginProtection().Handler(routes)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" {
 			w.Header().Set("Content-Type", "application/json")
 			w.Write([]byte(`{"status":"ok"}`))
 			return
 		}
-		if token == "" && !IsLoopback(r.Host) {
+		if token == "" && auth == nil && !IsLoopback(r.Host) {
 			http.Error(w, "forbidden: set an API token to serve non-loopback hosts", http.StatusForbidden)
-			return
-		}
-		if token != "" && !authorized(r, token) {
-			w.Header().Set("WWW-Authenticate", `Basic realm="mihome", charset="UTF-8"`)
-			http.Error(w, "unauthorized: use the API token as the password", http.StatusUnauthorized)
 			return
 		}
 		protected.ServeHTTP(w, r)
@@ -132,7 +132,9 @@ func static(files fs.FS) http.Handler {
 		}
 		h := w.Header()
 		h.Set("ETag", etag)
-		h.Set("Cache-Control", "no-cache")
+		if name != "index.html" || h.Get("Cache-Control") != "no-store" {
+			h.Set("Cache-Control", "no-cache")
+		}
 		h.Set("X-Content-Type-Options", "nosniff")
 		if name == "index.html" {
 			h.Set("Content-Security-Policy", security)

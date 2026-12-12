@@ -129,3 +129,30 @@ func TestLoadEnvKeepsExistingVariables(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAuthConfigLoads(t *testing.T) {
+	for _, settings := range []struct {
+		value                  string
+		wantAdapter, wantError bool
+	}{
+		{"  token: sample", false, false},
+		{"  auth: {}", false, true},
+		{`  auth:
+    adapter: oidc
+    public_url: https://panel.example
+    issuer: https://issuer.example
+    client_id: panel-client
+    client_secret_env: PANEL_TEST_SECRET
+    allowed_subjects: [operator]`, true, false},
+	} {
+		yaml := "api:\n" + settings.value + "\n"
+		dir := writeConfig(t, yaml)
+		config, err := loadConfig(dir)
+		if (err != nil) != settings.wantError {
+			t.Fatalf("load config: error = %v, want error %v", err, settings.wantError)
+		}
+		if err == nil && (config.API.Auth != nil) != settings.wantAdapter {
+			t.Fatalf("configured adapter present = %v, want %v", config.API.Auth != nil, settings.wantAdapter)
+		}
+	}
+}

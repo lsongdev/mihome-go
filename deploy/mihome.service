@@ -1,6 +1,6 @@
 # Runs the web panel as a system service. Change User and the paths to suit. The
-# data directory needs config.yaml, and an API token if the panel listens on
-# anything other than loopback, since it controls real devices.
+# data directory needs config.yaml. Configure an API token or an auth adapter
+# if the panel listens on anything other than loopback.
 [Unit]
 Description=Mi Home panel
 After=network-online.target

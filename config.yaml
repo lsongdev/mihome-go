@@ -11,7 +11,8 @@ account:
 
 api:
   listen: 127.0.0.1:8080
-  # MI_API_TOKEN is required for any non-loopback listen address.
+  # Set MI_API_TOKEN or configure api.auth for non-loopback access.
+  # See “Management panel sign-in” in README.md for OIDC settings.
 
 database:
   path: mihome.db

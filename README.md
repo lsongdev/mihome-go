@@ -41,16 +41,54 @@ The data directory holds everything the service keeps:
 
 [`deploy/mihome.service`](./deploy/mihome.service) runs it as a system service.
 
-Set `MI_USERNAME`, `MI_PASSWORD` and optionally `MI_API_TOKEN` in `.env` or the
-environment. With `MI_API_TOKEN`, scripts send `Authorization: Bearer <token>` and
-browsers use the token as the basic authentication password; a non-loopback
-`api.listen` requires it. If the login asks for a security verification, the panel
-links to the page that does it. The **账号登录** page (`/#/login`) can explicitly
-log in again and save fresh Xiaomi account tokens. Leave the password blank to
-use the configured password, or enter a new password (kept in memory only, never
-written to configuration). Complete any security verification and retry on this
-page. A failed login leaves the previous token file intact. The displayed saved
-state does not guarantee that Xiaomi still accepts the token.
+#### Management panel sign-in
+
+Set `MI_API_TOKEN` (or `api.token`) to enable the panel's sign-in page.
+Enter the existing API token on the page. The browser uses a same-site session
+cookie for the panel, API and SSE. Use HTTPS for browser sign-in, or HTTP at a
+loopback address. Scripts can continue to use `Authorization: Bearer <token>` or
+HTTP Basic with any username and the token as the password. Without a token or
+an adapter, the listener and requests are restricted to loopback.
+
+To use an OIDC identity provider with S256 PKCE, configure the adapter:
+
+```yaml
+api:
+  listen: 127.0.0.1:8080
+  auth:
+    adapter: oidc
+    public_url: https://mihome.example.com
+    issuer: https://identity.example.com
+    client_id: mihome-panel
+    client_secret_env: MI_OIDC_CLIENT_SECRET
+    allowed_subjects: ["<OIDC sub>"]
+```
+
+Register a confidential client with a callback of `public_url` plus
+`/auth/callback`. Supply the client secret in the named environment variable
+and list the exact `sub` values the provider issues to this client. The HTTPS
+reverse proxy must preserve the browser's `Host` and omit callback query
+strings from access logs. Invalid configuration or discovery fails startup.
+If the provider rejects sign-in, the panel shows an error.
+
+OIDC mode requires a panel session for API and SSE access and disables the
+existing Basic/Bearer token credentials. Unauthenticated API and SSE requests
+return JSON `401`. Only browser page navigation redirects to sign-in. The
+logout button revokes the local session and closes its active SSE streams.
+Sessions end at restart or after at most eight hours. OIDC sessions also end
+when their ID token expires. Signing in again uses the identity provider's
+existing session. `/healthz` remains public.
+
+#### Xiaomi account sign-in
+
+Set `MI_USERNAME` and `MI_PASSWORD` in `.env` or the environment for Xiaomi
+cloud access. If Xiaomi asks for a security verification, the panel links to
+the page that does it. The **账号登录** page (`/#/login`) can explicitly log in
+again and save fresh Xiaomi account tokens. Leave the password blank to use the
+configured password, or enter a new password kept in memory only. Complete any
+security verification and retry on this page. A failed login leaves the
+previous token file intact. The displayed saved state does not guarantee that
+Xiaomi still accepts the token.
 
 `GET /api/login` returns the configured account and whether credentials are saved;
 `POST /api/login` accepts `{"password":"..."}` (or `{}` for the configured password),

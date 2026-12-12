@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>管理面板登录 · Mi Home</title>
+  <link rel="stylesheet" href="/auth/login.css">
+</head>
+<body>
+  <main>
+    <p class="brand">Mi Home</p>
+    <h1>管理面板登录</h1>
+    {{if .Message}}<p class="error" role="alert">{{.Message}}</p>{{end}}
+    <form method="post" action="/auth/login" autocomplete="off">
+      {{if .External}}
+      <button type="submit">通过身份服务登录</button>
+      {{else}}
+      <label for="token">API token</label>
+      <input id="token" name="token" type="password" required>
+      <button type="submit">登录</button>
+      {{end}}
+    </form>
+  </main>
+</body>
+</html>

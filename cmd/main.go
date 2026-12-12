@@ -68,9 +68,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("load configuration from %s: %w", *dir, err)
 	}
+	auth, err := web.NewAuth(context.Background(), config.API.Auth)
+	if err != nil {
+		return err
+	}
 	token := config.apiToken()
-	if token == "" && !web.IsLoopback(config.API.Listen) {
-		return fmt.Errorf("listen address %s is not loopback: set an API token", config.API.Listen)
+	if token == "" && auth == nil && !web.IsLoopback(config.API.Listen) {
+		return fmt.Errorf("listen address %s is not loopback: set api.token or api.auth", config.API.Listen)
 	}
 	db, err := store.Open(config.Database.Path)
 	if err != nil {
@@ -102,7 +106,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              config.API.Listen,
-		Handler:           web.Handler(handler, token),
+		Handler:           web.Handler(handler, token, auth),
 		ReadHeaderTimeout: 5 * time.Second,
 		// Ending ctx also ends event streams, which Shutdown would wait for.
 		BaseContext: func(net.Listener) context.Context { return ctx },

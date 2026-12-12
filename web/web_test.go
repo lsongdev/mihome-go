@@ -56,7 +56,7 @@ func serve(token, host, target string, prepare func(*http.Request)) *httptest.Re
 		prepare(req)
 	}
 	w := httptest.NewRecorder()
-	Handler(api, token).ServeHTTP(w, req)
+	Handler(api, token, nil).ServeHTTP(w, req)
 	return w
 }
 
@@ -113,7 +113,7 @@ func TestCrossOriginWritesAreRejected(t *testing.T) {
 	req.Host = "localhost:8080"
 	req.Header.Set("Sec-Fetch-Site", "cross-site")
 	w := httptest.NewRecorder()
-	Handler(api, "").ServeHTTP(w, req)
+	Handler(api, "", nil).ServeHTTP(w, req)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("got %d", w.Code)
 	}
@@ -204,7 +204,7 @@ func TestPolicyAllowsImportMap(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("GET", "/", nil)
 	r.Host = "127.0.0.1" // without a token, only loopback hosts are served
-	Handler(echo{}, "").ServeHTTP(w, r)
+	Handler(echo{}, "", nil).ServeHTTP(w, r)
 	if got := w.Header().Get("Content-Security-Policy"); !strings.Contains(got, "script-src 'self' 'sha256-") {
 		t.Errorf("policy = %q", got)
 	}

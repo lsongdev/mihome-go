@@ -39,6 +39,7 @@ export function createClient(base, { envelope = true } = {}) {
       if (err.name === 'AbortError') throw err;
       throw new ApiError(0, { code: 'network', message: 'Cannot reach the server' });
     }
+    if (response.headers.get('X-Panel-Auth') === 'required') dispatchEvent(new Event('panel:session-expired'));
     if (response.status === 401) dispatchEvent(new Event('api:unauthorized'));
     const payload = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok) {

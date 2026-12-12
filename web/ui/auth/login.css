@@ -1,0 +1,16 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: CanvasText;
+  background: Canvas;
+  color-scheme: light dark;
+}
+body { margin: 0; padding: 24px; min-height: 100dvh; box-sizing: border-box; display: grid; place-items: center; }
+main { width: min(100%, 380px); box-sizing: border-box; padding: clamp(20px, 6vw, 32px); border: 1px solid GrayText; border-radius: 12px; }
+.brand { color: GrayText; margin: 0; }
+h1 { margin: 8px 0 24px; font-size: 24px; }
+form { display: grid; gap: 12px; }
+input, button { font: inherit; padding: 10px 12px; border-radius: 6px; border: 1px solid GrayText; }
+input { min-width: 0; }
+button { background: #234c80; border-color: transparent; color: white; cursor: pointer; }
+.error { color: CanvasText; border-inline-start: 3px solid #be4b44; padding-inline-start: 10px; }
+:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/lsongdev/mihome-go/mihome"
+	"github.com/lsongdev/mihome-go/web"
 	"github.com/lsongdev/mihome-go/wot"
 	"gopkg.in/yaml.v3"
 )
@@ -25,9 +26,10 @@ type Config struct {
 		TokenPath string `yaml:"token_path"`
 	} `yaml:"account"`
 	API struct {
-		Listen   string `yaml:"listen"`
-		Token    string `yaml:"token"`
-		TokenEnv string `yaml:"token_env"`
+		Listen   string          `yaml:"listen"`
+		Token    string          `yaml:"token"`
+		TokenEnv string          `yaml:"token_env"`
+		Auth     *web.AuthConfig `yaml:"auth"`
 	} `yaml:"api"`
 	Database struct {
 		Path string `yaml:"path"`
@@ -117,6 +119,9 @@ func (c Config) validate() error {
 	}
 	if c.WoT.Enabled && c.Events.OAuthClientID == "" {
 		return errors.New("WoT requires events.oauth_client_id for realtime property reports")
+	}
+	if err := c.API.Auth.Validate(); err != nil {
+		return err
 	}
 	return c.WoT.Validate(c.apiToken())
 }
