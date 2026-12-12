@@ -23,8 +23,10 @@ export default function Devices({ query }) {
     <div class="toolbar">
       <input class="input" type="search" placeholder="搜索名称、型号或 DID" aria-label="搜索设备" value=${query.q || ''}
         onInput=${e => router.setQuery({ q: e.currentTarget.value })} />
-      <div class="button-group">${FILTERS.map(([value, text]) => html`<button key=${value}
-        class=${`button ${(query.status || '') === value ? 'active' : ''}`} onClick=${() => router.setQuery({ status: value })}>${text}</button>`)}</div>
+      <div class="segmented" role="radiogroup" aria-label="设备状态">${FILTERS.map(([value, text]) => html`<label key=${value}>
+        <input type="radio" name="device-status" value=${value} checked=${(query.status || '') === value}
+          onChange=${() => router.setQuery({ status: value })} />
+        <span>${text}</span></label>`)}</div>
     </div>
     ${homes.data === undefined ? (homes.error ? null : html`<${Loading} />`)
       : !shown.length ? html`<${Empty}>${all.length ? '没有匹配的设备' : '暂无设备'}<//>`

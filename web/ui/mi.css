@@ -1,3 +1,5 @@
+@import url("https://lsong.org/stylesheets/index.css");
+
 /* Mi Home's own styles. Components, layout and spacing come from
    @lsongdev/stylesheets; these only cover what is particular to this panel. */
 .navbar.container { padding-top: 20px; }

@@ -183,6 +183,9 @@ func TestImportsResolve(t *testing.T) {
 			return err
 		}
 		for _, m := range pattern.FindAllSubmatch(data, -1) {
+			if path.Ext(p) == ".css" && strings.Trim(string(m[1]), `"'`) == "https://lsong.org/stylesheets/index.css" {
+				continue // Public shared CSS, allowed specifically by style-src.
+			}
 			target, ok := resolve(p, string(m[1]))
 			if !ok {
 				t.Errorf("%s imports %s, which neither is relative nor in the import map", p, m[1])
