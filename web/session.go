@@ -59,7 +59,7 @@ func (a *panelAuth) session(r *http.Request) *panelSession {
 
 func (a *panelAuth) sessionID(r *http.Request) string {
 	id := cookieValue(r, "__Host-"+sessionCookie)
-	if id == "" && a.external == nil && r.TLS == nil && IsLoopback(r.Host) {
+	if id == "" && a.external == nil && r.TLS == nil && localPanelHost(r.Host) {
 		id = cookieValue(r, sessionCookie)
 	}
 	return id

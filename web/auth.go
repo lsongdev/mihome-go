@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	_ "embed"
 	"html/template"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -148,16 +149,37 @@ func (a *panelAuth) formOrigin(r *http.Request) (string, bool) {
 		return a.external.origin, strings.EqualFold(origin, a.external.origin)
 	}
 	if strings.EqualFold(origin, "https://"+r.Host) ||
-		(r.TLS == nil && IsLoopback(r.Host) && strings.EqualFold(origin, "http://"+r.Host)) {
+		(r.TLS == nil && localPanelHost(r.Host) && strings.EqualFold(origin, "http://"+r.Host)) {
 		return origin, true
 	}
 	return "", false
 }
 
+// localPanelHost permits plain HTTP only for local token login. A public
+// hostname or a proxy-supplied TLS header is not evidence of a private origin.
+func localPanelHost(host string) bool {
+	if IsLoopback(host) {
+		return true
+	}
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
+		return ip.IsPrivate()
+	}
+	for _, suffix := range []string{".lan", ".local", ".home.arpa"} {
+		if len(host) > len(suffix) && strings.HasSuffix(host, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *panelAuth) login(w http.ResponseWriter, r *http.Request) {
 	origin, ok := a.formOrigin(r)
 	if !ok {
-		a.loginPage(w, http.StatusForbidden, "登录请求来源无效。请通过 HTTPS 或本机地址打开面板。")
+		a.loginPage(w, http.StatusForbidden, "登录请求来源无效。请从同一个内网地址或 HTTPS 入口打开面板。")
 		return
 	}
 	if a.session(r) != nil {

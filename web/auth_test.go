@@ -277,3 +277,43 @@ func TestExpiredSessionCannotReachPanelOrAPI(t *testing.T) {
 	})
 	expectRedirect(t, w, loginPath)
 }
+
+func TestLANTokenLoginOriginAndCookie(t *testing.T) {
+	h := Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}), "test-token", nil)
+	for _, base := range []string{"http://192.168.2.150:8090", "http://zigbee.armbian.lan", "http://mi.armbian.lan", "http://[fd00::2]:8091"} {
+		t.Run(base, func(t *testing.T) {
+			req := func(path, body, origin string, cookie *http.Cookie) *httptest.ResponseRecorder {
+				return panelRequest(h, "POST", base+path, body, func(r *http.Request) {
+					r.Header.Set("Origin", origin)
+					if cookie != nil {
+						r.AddCookie(cookie)
+					}
+				})
+			}
+			if w := req(loginPath, "token=test-token", "http://other.lan", nil); w.Code != http.StatusForbidden {
+				t.Fatalf("cross-origin login: got %d, want 403", w.Code)
+			}
+			w := req(loginPath, "token=test-token", base, nil)
+			expectRedirect(t, w, "/")
+			session := expectCookie(t, w, sessionCookie, "/", false)
+			if w := req("/api/device", "", base, session); w.Code != http.StatusOK {
+				t.Fatalf("same-origin API: got %d, want 200", w.Code)
+			}
+			expectRedirect(t, req(logoutPath, "", base, session), loginPath)
+			if w := req("/api/device", "", base, session); w.Code != http.StatusUnauthorized {
+				t.Fatalf("logged-out session: got %d, want 401", w.Code)
+			}
+		})
+	}
+	for _, base := range []string{"http://panel.example", "http://8.8.8.8"} {
+		w := panelRequest(h, "POST", base+loginPath, "token=test-token", func(r *http.Request) {
+			r.Header.Set("Origin", base)
+			r.Header.Set("X-Forwarded-Proto", "https")
+		})
+		if w.Code != http.StatusForbidden || len(w.Result().Cookies()) != 0 {
+			t.Fatalf("%s: got %d, want 403 without cookie", base, w.Code)
+		}
+	}
+}

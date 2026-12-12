@@ -45,8 +45,7 @@ The data directory holds everything the service keeps:
 
 Set `MI_API_TOKEN` (or `api.token`) to enable the panel's sign-in page.
 Enter the existing API token on the page. The browser uses a same-site session
-cookie for the panel, API and SSE. Use HTTPS for browser sign-in, or HTTP at a
-loopback address. Scripts can continue to use `Authorization: Bearer <token>` or
+cookie for the panel, API and SSE. Token sign-in also accepts same-origin HTTP for loopback, private addresses, and local domains such as `.lan`, `.local`, and `.home.arpa`. HTTP does not encrypt tokens or sessions: use it only on trusted networks. Other hosts and OIDC sign-in require HTTPS. Scripts can continue to use `Authorization: Bearer <token>` or
 HTTP Basic with any username and the token as the password. Without a token or
 an adapter, the listener and requests are restricted to loopback.
 
