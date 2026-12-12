@@ -20,7 +20,7 @@ export default function Devices({ query }) {
       subtitle=${homes.data ? `${homes.data.length} 个家庭 · ${all.length} 台设备 · ${all.filter(d => d.online).length} 台在线` : ''}
       actions=${html`<button class="button" disabled=${homes.loading} onClick=${homes.refresh}>刷新</button>`} />
     <${ApiNotice} error=${homes.error} />
-    <div class="toolbar">
+    <div class="toolbar device-filters">
       <input class="input" type="search" placeholder="搜索名称、型号或 DID" aria-label="搜索设备" value=${query.q || ''}
         onInput=${e => router.setQuery({ q: e.currentTarget.value })} />
       <div class="segmented" role="radiogroup" aria-label="设备状态">${FILTERS.map(([value, text]) => html`<label key=${value}>

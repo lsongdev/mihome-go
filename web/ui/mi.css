@@ -4,6 +4,17 @@
    @lsongdev/stylesheets; these only cover what is particular to this panel. */
 .navbar.container { padding-top: 20px; }
 main.container { padding-block: 24px 64px; }
+
+/* Keep the device search and shared segmented filter on one row. */
+.device-filters.toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+  min-width: 0;
+}
+.device-filters > input[type="search"] { min-width: 0; width: 100%; }
 :root { --switch-color-on: var(--color-success); --empty-bg: var(--color-surface); --empty-border: 1px dashed var(--color-border); }
 .section-title { margin: 8px 0 0; font-size: 15px; font-weight: 600; }
 
