@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"slices"
@@ -30,9 +31,9 @@ type autoDevice struct {
 }
 
 type nativeProperty struct {
-	Name                 string
-	IID                  mihome.Iid
-	Schema               td.Object
+	Name                string
+	IID                 mihome.Iid
+	Schema              td.Object
 	Read, Write, Notify bool
 }
 
@@ -334,9 +335,16 @@ func (s *Exporter) writeNative(ctx context.Context, did string, p nativeProperty
 	}
 	result, err := s.properties.MiotSetProp(did, p.IID, value)
 	if err != nil {
+		log.Printf("WoT write failed phase=cloud_request siid=%d piid=%d error_type=%T", p.IID.Siid, p.IID.Piid, err)
 		return err
 	}
 	if _, err := miotResult(did, p.IID, result); err != nil {
+		var rejected *miotPropertyError
+		if errors.As(err, &rejected) {
+			log.Printf("WoT write failed phase=device_rejected siid=%d piid=%d miot_code=%.0f", p.IID.Siid, p.IID.Piid, rejected.code)
+		} else {
+			log.Printf("WoT write failed phase=invalid_response siid=%d piid=%d", p.IID.Siid, p.IID.Piid)
+		}
 		return err
 	}
 	if !p.Read {
@@ -346,6 +354,7 @@ func (s *Exporter) writeNative(ctx context.Context, did string, p nativeProperty
 	if err != nil {
 		return err
 	}
+	reads, mismatches := 0, 0
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
 			select {
@@ -355,13 +364,18 @@ func (s *Exporter) writeNative(ctx context.Context, did string, p nativeProperty
 			}
 		}
 		actual, err := s.readNative(ctx, did, p.IID)
+		reads++
 		if err == nil {
 			raw, err := json.Marshal(actual)
-			if err == nil && (string(raw) == string(expected) || sameNumber(raw, expected)) {
-				return nil
+			if err == nil {
+				if string(raw) == string(expected) || sameNumber(raw, expected) {
+					return nil
+				}
+				mismatches++
 			}
 		}
 	}
+	log.Printf("WoT write failed phase=readback siid=%d piid=%d reads=%d mismatches=%d", p.IID.Siid, p.IID.Piid, reads, mismatches)
 	return errors.New("MIoT device did not verify requested value")
 }
 

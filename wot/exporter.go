@@ -252,15 +252,28 @@ func (s *Exporter) watch(ctx context.Context, events <-chan api.Event) error {
 	}
 }
 
+// miotPropertyError preserves a matching upstream result code for local
+// diagnostics, without carrying response bodies or cloud credentials.
+type miotPropertyError struct{ code float64 }
+
+func (e *miotPropertyError) Error() string { return "MIoT property was rejected" }
+
 func miotResult(did string, iid mihome.Iid, result any) (mihome.H, error) {
 	list, ok := result.([]any)
 	if !ok || len(list) != 1 {
 		return nil, errors.New("missing MIoT result for property")
 	}
 	row, ok := list[0].(mihome.H)
-	if !ok || row["code"] != float64(0) || row["did"] != did ||
+	if !ok || row["did"] != did ||
 		row["siid"] != float64(iid.Siid) || row["piid"] != float64(iid.Piid) {
 		return nil, errors.New("MIoT property did not return a successful matching result")
+	}
+	code, ok := row["code"].(float64)
+	if !ok {
+		return nil, errors.New("MIoT property did not return a numeric result code")
+	}
+	if code != 0 {
+		return nil, &miotPropertyError{code}
 	}
 	return row, nil
 }
