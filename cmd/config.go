@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/lsongdev/mihome-go/mihome"
+	"github.com/lsongdev/mihome-go/wot"
 	"gopkg.in/yaml.v3"
 )
 
@@ -39,6 +40,7 @@ type Config struct {
 		Language    string `yaml:"language"`
 		LanguageEnv string `yaml:"language_env"`
 	} `yaml:"spec"`
+	WoT    wot.Config `yaml:"wot"`
 	Events struct {
 		// OAuthClientID turns on realtime events.
 		OAuthClientID string `yaml:"oauth_client_id"`
@@ -92,6 +94,7 @@ func loadConfig(dir string) (Config, error) {
 	if err := c.validate(); err != nil {
 		return c, err
 	}
+	c.WoT.ResolvePaths(dir)
 	if !filepath.IsAbs(c.Account.TokenPath) {
 		c.Account.TokenPath = filepath.Join(dir, c.Account.TokenPath)
 	}
@@ -112,5 +115,8 @@ func (c Config) validate() error {
 	case c.Cache.DevicesTTL < 0 || c.Cache.SpecTTL < 0:
 		return errors.New("cache TTLs cannot be negative")
 	}
-	return nil
+	if c.WoT.Enabled && c.Events.OAuthClientID == "" {
+		return errors.New("WoT requires events.oauth_client_id for realtime property reports")
+	}
+	return c.WoT.Validate(c.apiToken())
 }
