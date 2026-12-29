@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/lsongdev/mihome-go/api"
 	"github.com/lsongdev/mihome-go/mihome"
@@ -347,47 +346,11 @@ func (s *Exporter) writeNative(ctx context.Context, did string, p nativeProperty
 		}
 		return err
 	}
-	if !p.Read {
-		return nil // write-only properties have no readback operation
-	}
-	expected, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	reads, mismatches := 0, 0
-	for attempt := 0; attempt < 3; attempt++ {
-		if attempt > 0 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(250 * time.Millisecond):
-			}
-		}
-		actual, err := s.readNative(ctx, did, p.IID)
-		reads++
-		if err == nil {
-			raw, err := json.Marshal(actual)
-			if err == nil {
-				if string(raw) == string(expected) || sameNumber(raw, expected) {
-					return nil
-				}
-				mismatches++
-			}
-		}
-	}
-	log.Printf("WoT write failed phase=readback siid=%d piid=%d reads=%d mismatches=%d", p.IID.Siid, p.IID.Piid, reads, mismatches)
-	return errors.New("MIoT device did not verify requested value")
-}
-
-func sameNumber(a, b []byte) bool {
-	if len(a) == 0 || len(b) == 0 || a[0] == '"' || b[0] == '"' || string(a) == "null" || string(b) == "null" {
-		return false
-	}
-	var x, y json.Number
-	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
-		return false
-	}
-	u, err1 := x.Float64()
-	v, err2 := y.Float64()
-	return err1 == nil && err2 == nil && u == v
+	// The device accepted the command; MIoT reports an actual rejection as a
+	// negative code, handled above. Per the WoT model a successful write does
+	// not prove the device reached the target state, so we do not verify here:
+	// an immediate read-back raced the Mi Home cloud's state propagation and
+	// turned accepted writes into false failures. The panel reads the property
+	// and observes notifications to confirm the real state.
+	return nil
 }

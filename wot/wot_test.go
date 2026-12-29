@@ -105,8 +105,9 @@ func TestMIoTWoTConsumer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sub.Close()
-	doneWrite := make(chan error, 1)
-	go func() { doneWrite <- thing.WriteProperty(ctx, "s2-p1", true) }()
+	if err := thing.WriteProperty(ctx, "s2-p1", true); err != nil {
+		t.Fatalf("write: %v", err)
+	}
 	select {
 	case value := <-fixture.requested:
 		if !value {
@@ -115,16 +116,11 @@ func TestMIoTWoTConsumer(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("no MIoT command")
 	}
-	waitFor(t, func() bool { fixture.mu.Lock(); defer fixture.mu.Unlock(); return fixture.reads >= 2 })
-	select {
-	case err := <-doneWrite:
-		t.Fatalf("write completed before readback matched: %v", err)
-	default:
-	}
+	// The write returns as soon as the device accepts the command; it no longer
+	// blocks on a read-back, which used to race the Mi Home cloud's asynchronous
+	// state propagation and turn accepted writes into false failures. The real
+	// state is confirmed through the observed notification below.
 	fixture.report(stream, true)
-	if err := <-doneWrite; err != nil {
-		t.Fatal(err)
-	}
 	if value, err := sub.Next(); err != nil || value != true {
 		t.Fatalf("confirmed observation = %v, %v", value, err)
 	}
